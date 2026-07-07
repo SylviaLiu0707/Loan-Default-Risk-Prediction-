@@ -1,0 +1,906 @@
+---
+title: "<center> An Investigation into the Determinants of Loan Default: Evidence from Predictive Machine Learning Models
+  <center>"
+author: "<center> 
+Chunyu Liu 15079155
+
+Lesley Li 13745530
+ <center>"
+date: "<center> 2025-10-07 <center>"
+output:
+  html_document:
+    number_sections: yes
+    fig_caption: yes
+    toc: yes
+    fig_width: 7
+    fig_height: 5
+    theme: cosmo
+    highlight: tango
+    code_folding: show
+---
+# Introduction
+
+Predicting loan defaults has significant implications for lenders, borrowers, and the stability of the entire credit market. Establishing predictive models in the financial sector is a critical and vital challenge. The objective is to ensure financial institutions make lending decisions, avoid high-risk exposures, minimize potential financial losses, and identify high-risk borrowers. This project utilizes a comprehensive loan dataset comprising 34 variables and 148,670 loan applications, also encompassing borrower financial status, loan attributes, demographic characteristics, and related information. Through systematic analysis and modeling, it seeks to construct a financial forecasting framework enabling financial institutions to predict loan defaults.
+
+Therefore, the research question is:   
+What borrower and loan characteristics best predict loan default, and how accurately can we classify high-risk borrowers using machine learning models?
+
+
+Loans have existed throughout human history, but whether for business or personal purposes, lenders typically require an assessment of loan applications, which include the elements that could determine the applicants’ possibility of repayment . Mester argues that credit scoring is fundamentally a statistical method for predicting the probability of default, thereby categorizing borrowers based on their likelihood of successfully repaying loans. Such as credit scoring that ensures banks “are applying the same underwriting criteria to all borrowers"  improved the objectivity in the loan application process. (Mester, 1997, 7). Nowadays it could also be concluded as the five Cs of credit: character, capacity, capital, collateral and conditions(American Express, 2024). This project employs data science methodologies to quantify and automate the traditional 5C principles. For instance, the variable dtir1 (debt-to-income ratio) corresponds to “capacity”; property_value and LTV (loan-to-value ratio) reflect the value of ‘collateral’; while loan_amount, rate_of_interest, and term define the “ conditions”. Thus, this research can theoretically be viewed as an effort to translate traditional financial risk control wisdom into computable models.
+
+Extending this data theme reveals multiple models suitable for exploring research questions. Among these, receiver operating characteristics, as well as ROC that are the “technique for visualizing, organizing and selecting classifiers based on their performance”(Falcett, 2006, 1) that garnered particular attention. During the research phase, we discovered that the nearest neighbor rule may also be relevant to the selected loan dataset. Cover and Hart formally defined the nearest neighbor rule in their seminal work: given a set of samples in a metric space, assign each sample to the category of the nearest labeled training sample in another metric space. (Cover and Hart 1967). The application of kNN in credit scoring also provides an objective assessment of its relative performance. It is widely used, for example, as an “individual classifier” in data analysis (Lessmann et al., 2015). Therefore, this project also adopted this model. Furthermore, to explore the accuracy of the results, this project will employ different models and compare the analytical outcomes.
+
+
+Through preliminary exploratory data analysis and final statistical modeling, this study identified the following key determinants with significant predictive power for loan defaults:
+1.  Borrower financial status: e.g., debt-to-income ratio, annual income level.
+2.  Loan fundamental attributes: e.g., loan amount, loan purpose.
+3. Repayment Structure and Pressure: e.g., whether a lump-sum payment is required, whether negative amortization is permitted.
+4. Collateral and Leverage: e.g., property value, loan-to-value ratio.
+5. Borrower Background Characteristics: e.g., age, geographic location, employment status.
+
+
+Here we need to load the following R packages:
+
+ggplot2: package that contains functions to visuialize data in R
+
+liver: Provides data partitioning and machine learning model evaluation functions
+
+GGally: Extends ggplot2 functionality for creating complex graphics like scatterplot matrices.
+
+psych: Offers descriptive statistics and functions relevant to psychological research.
+
+ggcorrplot: Specialized for plotting correlation matrix plots.
+
+naniar: Visualizes and analyzes missing values.
+
+Hmisc: Offers advanced statistical functions and data manipulation tools.
+
+naivebayes: Implements the Naive Bayes classification algorithm.
+
+pROC: Plots ROC curves and calculates AUC values.
+
+
+```{r}
+library(ggplot2)  
+library(liver)  
+library(GGally)  
+library(psych)  
+library(ggcorrplot)
+library(naniar)
+library(Hmisc)
+library(naivebayes)
+library(pROC) 
+```
+
+# Data proprecessing 
+The dataset used in this study is obtained from Kaggle’s *Loan_Default* Dataset, created by Yasser H.
+It contains anonymized financial and demographic information about loan applicants, aiming to predict whether a borrower will default (Status: “Yes” or “No”). The dataset includes a mix of binary, nominal, and numerical variables describing borrower characteristics, financial conditions, and loan features.
+
+We import the dataset from CSV file into R, and convert character-type variables into categorical factors for easy analysis:
+```{r}
+loan_default_2 <- read.csv("loan_default_2.csv", stringsAsFactors = TRUE) 
+loan_default_2$Status <- factor(loan_default_2$Status, 
+                               levels = c(0, 1), 
+                               labels = c("No", "Yes"))
+
+```
+
+To see the overview of the dataset, we run function str() as follows:
+```{r}
+str(loan_default_2) #display the structure of the data
+```
+
+summary() function is used to summarize the dataframe and the characteristics of the variables.
+```{r}
+summary(loan_default_2)
+```
+
+From the data structure, it can be seen that the dataset loan_default_2 consists of 148,670 observations and 34 variables. The variable ID serves solely as a unique identifier, while year remains constant across all records. Therefore, both are excluded from the statistical and predictive analyses. The variable Status is the target variable, indicating whether the borrower defaulted on the loan (“Yes”) or not (“No”). 
+
+The remaining variables, that describe the borrower’s demographic and financial characteristics, as well as loan-related attributes, are summarized as follows:
+
+- `loan_limit`: (Categorical–Nominal) Indicates whether the loan is conforming (“cf”) or non-conforming (“ncf”).
+
+- `Gender`: (Categorical–Nominal) Gender of the primary applicant (e.g., Female, Male, Joint).
+
+- `approv_in_adv`: (Categorical–Binary) Indicates whether the loan was approved in advance (“pre”, “nopre”).
+
+- `loan_type`: (Categorical–Nominal) Type of loan (type1, type2, type3).
+
+- `loan_purpose`: (Categorical–Nominal) Purpose of the loan (p1–p5).
+
+- `Credit_Worthiness`: (Categorical–Binary) Credit rating of the applicant (l1, l2).
+
+- `open_credit`: (Categorical–Binary) Indicates whether the applicant has any open credit accounts (“opc”, “nopc”).
+
+- `business_or_commercial`: (Categorical–Binary) Indicates whether the loan is for business or commercial purposes (“b/c”, “nob/c”).
+
+- `loan_amount`: (Numerical–Continuous) Total amount of money borrowed (e.g., 34,650 to 706,950).
+
+- `rate_of_interest`: (Numerical–Continuous) Interest rate charged on the loan.
+
+- `Interest_rate_spread`: (Numerical–Continuous) Difference between the loan interest rate and a benchmark rate.
+
+- `Upfront_charges`: (Numerical–Continuous) Initial fees associated with securing the loan.
+
+- `term`: (Numerical–Continuous) Duration of the loan in months.
+
+- `Neg_amortization`: (Categorical–Binary) Indicates whether the loan allows negative amortization (“neg_amm”, “not_neg”).
+
+- `interest_only`: (Categorical–Binary) Indicates whether the loan has an interest-only payment option (“int_only”, “not_int”).
+
+- `lump_sum_payment`: (Categorical–Binary) Indicates if a lump sum payment is required at the end of the term.
+
+- `property_value`: (Numerical–Continuous) Estimated market value of the financed property.
+
+- `construction_type`: (Categorical–Nominal) Type of construction (“sb” – site built, “mh” – manufactured home).
+
+- `occupancy_type`: (Categorical–Nominal) Indicates whether the property is a primary residence, secondary residence, or investment property (“pr”, “sr”, “ir”).
+
+- `Secured_by`: (Categorical–Nominal) Specifies the collateral securing the loan (home or land).
+
+- `income`: (Numerical–Continuous) Applicant’s annual income.
+
+- `credit_type`: (Categorical–Nominal) Type of credit bureau used (CIB, CRIF, EXP, EQUI).
+
+- `co.applicant_credit_type`: (Categorical–Nominal) Credit type of the co-applicant.
+
+- `age`: (Categorical–Ordinal) Age group of the applicant (e.g., “<25”, “26–35”, “>74”).
+
+- `submission_of_application`: (Categorical–Binary) Indicates how the application was submitted (“to_inst”, “not_inst”).
+
+- `LTV`: (Numerical–Continuous) Loan-to-value ratio, calculated as the loan amount divided by the property value.
+
+- `Region`: (Categorical–Nominal) Geographic region where the property is located (North, South, Central, North-East).
+
+- `Security_Type`: (Categorical–Binary) Indicates whether the loan is direct or indirect.
+
+- `dtir1`: (Numerical–Continuous) Debt-to-income ratio of the borrower.
+
+- `Status`: (Categorical–Binary) Target variable; indicates whether the borrower defaulted on the loan (“Yes”) or not (“No”).
+
+
+
+## Data cleaning
+
+We delete the column which is not helpful for analysis:
+
+ID: unique id of client
+
+year: year of loan application, constant
+```{r}
+loan_default_2 <- subset(loan_default_2, select = -c(ID, year))
+```
+
+## Dealing with missing values
+
+This step replaces missing or undefined entries (such as "?" or empty strings) with NA values, removes unused factor levels, and visualizes the percentage of missing data for each variable to identify potential data quality issues.
+
+```{r}
+loan_default_2[loan_default_2 == "?" | loan_default_2 == ""] <- NA
+
+loan_default_2 <- droplevels(loan_default_2)
+
+gg_miss_var(loan_default_2, show_pct = TRUE) +
+  labs(title = "Missing Values by Variable",
+       subtitle = "Percentage of missing data in each column") +
+  theme_minimal()
+```
+
+```{r}
+colSums(is.na(loan_default_2)) / nrow(loan_default_2)
+```
+
+The output indicates that several variables contain missing values at varying proportions. In particular,  `Upfront_charges` (26.7%),  `Interest_rate_spread` (24.6%), `rate_of_interest` (24.5%), and `dtir1` (16.2%) have the highest percentages of missing data. Other variables, such as `income` (6.2%) and `LTV` (10.2%), show moderate levels of missingness, while most categorical variables have negligible or no missing values.
+
+Since the overall proportion of missing data is relatively small compared to the dataset’s total size, we choose to impute the missing values with random values: 
+
+```{r}
+loan_default_2$Upfront_charges= impute(loan_default_2$Upfront_charges , 'random')
+loan_default_2$Interest_rate_spread= impute(loan_default_2$Interest_rate_spread , 'random')
+loan_default_2$rate_of_interest= impute(loan_default_2$rate_of_interest , 'random')
+loan_default_2$dtir1= impute(loan_default_2$dtir1 , 'random')
+loan_default_2$property_value= impute(loan_default_2$property_value , 'random')
+loan_default_2$LTV= impute(loan_default_2$LTV , 'random')
+loan_default_2$income= impute(loan_default_2$income , 'random')
+loan_default_2$loan_limit= impute(loan_default_2$loan_limit , 'random')
+loan_default_2$approv_in_adv= impute(loan_default_2$approv_in_adv , 'random')
+loan_default_2$submission_of_application= impute(loan_default_2$submission_of_application , 'random')
+loan_default_2$age= impute(loan_default_2$age , 'random')
+loan_default_2$loan_purpose= impute(loan_default_2$loan_purpose , 'random')
+loan_default_2$Neg_ammortization= impute(loan_default_2$Neg_ammortization , 'random')
+loan_default_2$term= impute(loan_default_2$term , 'random')
+```
+
+After the imputation process, all missing values were successfully replaced, resulting in 0% missing data across all variables. 
+
+```{r}
+gg_miss_var(loan_default_2, show_pct = TRUE)
+```
+
+## Unusual Values in the dataset (outlier)
+
+
+```{r}
+summary(loan_default_2$loan_amount)
+
+summary(loan_default_2$dtir1)
+
+```
+
+
+
+```{r}
+ggplot(data = loan_default_2, aes(y = loan_amount)) +
+     geom_boxplot()
+
+ggplot(data = loan_default_2, aes(y = dtir1)) +
+     geom_boxplot()
+
+```
+
+
+The summary statistics and boxplots confirm the presence of outliers in several numerical variables.
+However, these extreme values are not considered data errors but rather reflect genuine business variations, such as unusually high `loan_amount` and low `dtir1`. Therefore, all outliers were retained to preserve the authenticity and completeness of the dataset.
+
+# Exploratory Data Analysis (EDA)
+
+In order to further our understanding of loan default behavior and the variables influencing it, we conducted exploratory data analysis (EDA) using various graphs, plots, and summary tables. These visualizations helped identify meaningful relationships among these variables. 
+
+## investigate target variable Status
+
+The target variable Status represents whether a loan has defaulted (“Yes”) or not (“No”).
+
+```{r}
+ggplot(data = loan_default_2) + 
+    geom_bar(aes(x = Status), fill = c("red", "blue")) +
+    labs(title = "Bar plot for the target variable 'Status'")  
+```
+```{r}
+summary(loan_default_2$Status)
+```
+
+As shown in the bar plot, the dataset is imbalanced, with a significantly higher number of non-defaulted loans (112,031) compared to defaulted loans (36,639). This means that approximately 24.6% of the total observations correspond to defaulted loans, while 75.4% are non-defaults. The imbalance indicates that most borrowers in the dataset successfully repaid their loans.
+
+
+## investigate binary variables
+
+The dataset includes several binary variables: /Credit_Worthiness/, /open_credit/, /business_or_commercial/, /interest_only/, /lump_sum_payment/, /construction_type/, /Secured_by/, /applicant_credit_type/, /submission_of_application/, and /Security_Type/. In addition, the variable Neg_amortization was converted into a binary format after imputing missing values with randomly assigned valid categories.
+
+### business_or_commercial
+```{r}
+table(loan_default_2$Status, loan_default_2$business_or_commercial, dnn = c("Status", "business_or_commercial"))
+```
+```{r}
+addmargins(table(loan_default_2$Status, loan_default_2$business_or_commercial, dnn = c("Status", "business_or_commercial")))
+```
+```{r}
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = business_or_commercial, fill = Status)) +
+  scale_fill_manual(values = c("red", "blue")) 
+
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = business_or_commercial, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+From the bar plots and table, it can be observed that loans used for business or commercial purposes exhibit a higher default rate compared to non-commercial loans. Specifically, about 34.6% of business/commercial loans defaulted (7,172 out of 20,762), whereas only 23.0% of non-commercial loans defaulted (29,467 out of 127,908). This indicates that business-related loans are associated with greater financial risk.
+
+```{r}
+chisq.test(table(loan_default_2$business_or_commercial, loan_default_2$Status))
+```
+The Chi-squared test (p < 2.2e-16) further confirms a statistically significant relationship between loan purpose and default status, reinforcing the importance of this variable in predicting loan default.
+
+### lump_sum_payment 
+```{r}
+table(loan_default_2$Status, loan_default_2$lump_sum_payment, dnn = c("Status", "lump_sum_payment"))
+```
+```{r}
+addmargins(table(loan_default_2$Status, loan_default_2$lump_sum_payment, dnn = c("Status", "lump_sum_payment")))
+```
+```{r}
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = lump_sum_payment, fill = Status)) +
+  scale_fill_manual(values = c("red", "blue")) 
+
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = lump_sum_payment, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+
+The first plot displays the count of loans categorized by whether a lump sum payment (lspm) option was made. It shows that the vast majority of loans do not involve lump sum payments, while only a small portion fall under the lump-sum category.
+
+The proportion chart provides a clearer comparison of default rates between the two groups. Among loans with a lump sum payment, 2,628 out of 3,384 loans defaulted, representing a default rate of approximately 77.7%. In contrast, for loans without a lump sum payment, 34,011 out of 145,286 loans defaulted, which is only 23.4%.
+
+These results suggest that loans with a lump-sum payment option are much more likely to default than regular loans. Therefore, lump_sum_payment is an important predictor of loan default and should be included in the model. Borrowers choosing this repayment method may need stricter risk assessment due to their higher likelihood of default.
+
+```{r}
+chisq.test(table(loan_default_2$lump_sum_payment, loan_default_2$Status))
+
+```
+The Chi-squared test (p < 2.2e-16) further confirms a statistically significant relationship between /lump_sum_payment/ and default status, reinforcing the importance of this variable in predicting loan default.
+
+### co.applicant_credit_type
+```{r}
+table(loan_default_2$Status, loan_default_2$co.applicant_credit_type, dnn = c("Status", "co.applicant_credit_type"))
+```
+```{r}
+addmargins(table(loan_default_2$Status, loan_default_2$co.applicant_credit_type, dnn = c("Status", "co.applicant_credit_type")))
+```
+```{r}
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = co.applicant_credit_type, fill = Status)) +
+  scale_fill_manual(values = c("red", "blue")) 
+
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = co.applicant_credit_type, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+The bar plots indicate a clear difference in default rates across co-applicant credit types. Loans associated with EXP credit type show a higher default proportion (around 30.9%) compared to those under CIB (around 18.4%). This pattern suggests that applicants linked to EXP credit profiles may represent a higher-risk group, potentially due to weaker credit backgrounds or different lending criteria.
+
+
+### submission_of_application 
+```{r}
+table(loan_default_2$Status, loan_default_2$submission_of_application, dnn = c("Status", "submission_of_application"))
+```
+```{r}
+addmargins(table(loan_default_2$Status, loan_default_2$submission_of_application, dnn = c("Status", "submission_of_application")))
+```
+```{r}
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = submission_of_application, fill = Status)) +
+  scale_fill_manual(values = c("red", "blue")) 
+
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = submission_of_application, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+
+The bar plots indicate that applications submitted to institutions (/to_inst/) have a higher default proportion (around 28.5%) compared to those not submitted to institutions (not_inst, around 17.6%). This suggests that institutional submissions may involve riskier applicants or larger, more complex loans that increase the likelihood of default. Overall, /submission_of_application/ appears to be a relevant factor in distinguishing high-risk loans.
+
+
+```{r}
+chisq.test(table(loan_default_2$submission_of_application, loan_default_2$Status))
+
+```
+The Chi-squared test confirms that this relationship is statistically significant, implying that /submission_of_application/ is a meaningful variable for predicting loan default.
+
+### approv_in_adv 
+```{r}
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = approv_in_adv, fill = Status)) +
+  scale_fill_manual(values = c("red", "blue")) 
+
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = approv_in_adv, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+The bar plots show that loans not pre-approved (/nopre/) have a higher default proportion (around 25%) compared to those pre-approved (/pre/, around 19%). This suggests that pre-approved loans are generally granted to lower-risk borrowers, as they undergo preliminary credit evaluation before approval. In contrast, non-pre-approved loans may involve less-qualified applicants or weaker credit backgrounds, leading to a higher likelihood of default. Overall, approv_in_adv appears to be a relevant indicator of borrower creditworthiness.
+
+```{r}
+chisq.test(table(loan_default_2$approv_in_adv, loan_default_2$Status))
+
+```
+
+### Neg_ammortization
+```{r}
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = Neg_ammortization, fill = Status)) +
+  scale_fill_manual(values = c("red", "blue")) 
+
+ggplot(data = loan_default_2) + 
+  geom_bar(aes(x = Neg_ammortization, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+The bar plots show that loans with negative amortization (neg_amm) have a much higher default proportion (around 46%) compared to non–negative amortization loans (not_neg, around 26%). This indicates that negative amortization loans are considerably riskier, likely because they allow interest to accrue and increase the overall debt burden over time. Borrowers with such loans may face growing payment pressure, making default more probable. Therefore, Neg_amortization serves as an important indicator of financial risk in loan assessmen
+
+```{r}
+chisq.test(table(loan_default_2$Neg_ammortization, loan_default_2$Status))
+
+```
+
+## investigate nominal variables
+
+The dataset also contains several nominal variables: /Gender/, /loan_type/, /loan_purpose/, /occupancy_type/, /total_units/, /credit_type/, /age/, /Region/
+
+### Gender
+```{r}
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = Gender)) 
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = Gender, fill = Status), position = "stack") +
+  scale_fill_manual(values = c("red", "blue")) 
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = Gender, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+
+The bar plots show that the distribution of borrowers across gender categories is relatively balanced, with slightly more male and joint applications than female ones. When comparing default proportions, female and “sex not available” groups show slightly higher default rates than male and joint applicants. This may suggest that joint applications, which typically involve shared financial responsibility, carry lower default risk, while single applicants, especially those with missing gender data, may represent less stable financial profiles. Overall, gender appears to have a modest but noticeable relationship with loan default behavior.
+
+### occupancy_type
+```{r}
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = occupancy_type)) 
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = occupancy_type, fill = Status), position = "stack") +
+  scale_fill_manual(values = c("red", "blue")) 
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = occupancy_type, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+The bar plots show that most loans are associated with primary residences (/pr/), while investment (/ir/) and secondary residences (/sr/) account for much smaller shares. In terms of default proportion, investment properties exhibit the highest default rate (around 31%), followed by secondary residences (around 27%), and primary residences (around 24%). This pattern suggests that loans for investment purposes tend to carry greater financial risk, likely because they depend on external income sources such as rent or market returns. Therefore, occupancy_type is a relevant variable for assessing default likelihood.
+
+### age
+```{r}
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = age)) 
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = age, fill = Status), position = "stack") +
+  scale_fill_manual(values = c("red", "blue")) 
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = age, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+The bar plots show that most borrowers fall within the 25–64 age range, with the highest concentration in the 35–44 and 45–54 groups. In terms of default proportion, younger borrowers (under 25) and older borrowers (over 74) exhibit higher default rates, while middle-aged groups (25–64) demonstrate more stable repayment performance. This indicates that both limited financial experience among younger borrowers and reduced income stability among older borrowers may contribute to a greater likelihood of default, making age an important factor in assessing credit risk.
+
+### Region
+```{r}
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = Region)) 
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = Region, fill = Status), position = "stack") +
+  scale_fill_manual(values = c("red", "blue")) 
+ggplot(data = loan_default_2) +
+  geom_bar(aes(x = Region, fill = Status), position = "fill") +
+  scale_fill_manual(values = c("red", "blue")) 
+```
+
+The bar plots show noticeable regional variation in both loan distribution and default proportion. Most loans originate from the North and South regions, while the North-East and Central regions represent smaller portions of the dataset. In terms of default rates, the North-East and Central regions show higher default proportions, whereas the North and South regions display relatively lower default rates. This pattern suggests that regional factors, such as economic conditions and lending environments, may influence borrowers’ repayment capacity, making Region a potentially meaningful variable for understanding loan default risk.
+
+
+##  Looking at correlations between numerical variables
+numerical variables: loan_amount, rate_of_interest, Interest_rate_spread, Upfront_charges, term, property_value, income, LTV, dtir1
+
+```{r}
+
+variable_list = c("loan_amount", "rate_of_interest", "Interest_rate_spread", "Upfront_charges", "term", "property_value", "income", "LTV", "dtir1")
+
+cor_matrix = cor(loan_default_2[, variable_list], use = "pairwise.complete.obs")
+
+ggcorrplot(cor_matrix, type = "lower", lab = TRUE)
+```
+
+The correlation matrix above presents the pairwise relationships between the numerical variables in the dataset. Overall, the correlations among most variables are relatively weak, suggesting that multicollinearity is not a major concern in this dataset.
+
+A few moderate positive correlations can be observed. For instance, loan_amount shows a moderate positive correlation with property_value (r = 0.65) and income (r = 0.43), which is intuitive since larger property values and higher borrower income levels are typically associated with higher loan amounts. Additionally, rate_of_interest is moderately correlated with interest_rate_spread (r = 0.46), indicating that larger loans may tend to have slightly higher interest rates.
+
+On the other hand, weak or near-zero correlations are observed between most other variable pairs (e.g., LTV, term, Upfront_charges, and Interest_rate_spread), suggesting that these variables are largely independent.
+
+There is no strong correlations (r > 0.8) were found, meaning that there is no immediate need to remove any variable due to multicollinearity at this stage.
+
+```{r}
+pairs.panels(loan_default_2[, c("loan_amount", "income", "property_value")])
+
+```
+
+##  Investigate the numerical variables in the dataset
+The dataset contains several numerical variables: `loan_amount`, `rate_of_interest`, `Interest_rate_spread`, `Upfront_charges`, `term`, `property_value`, `income`, `LTV`, `dtir1`
+
+
+### loan_amount
+
+We created both a boxplot and a density plot to analyze the distribution of loan_amount across default statuses. For easier visualization, a zoomed-in density plot was used to focus on the range between 0 and 1,000,000, where most observations are concentrated.
+```{r}
+ggplot(data = loan_default_2, aes(x = Status, y = loan_amount)) +
+  geom_boxplot(fill = c("palevioletred1", "darkseagreen1")) 
+
+ggplot(data = loan_default_2) +
+  geom_density(aes(x = loan_amount, fill = Status), alpha = 0.3) 
+
+ggplot(loan_default_2, aes(x = loan_amount, fill = Status)) +
+  geom_density(alpha = 0.4) +
+  scale_fill_manual(values = c("skyblue", "tomato")) +
+  coord_cartesian(xlim = c(0, 1e+06)) + 
+  labs(title = "Zoomed-in Density Plot (0–10,000 Range)",
+       x = "loan_amount",
+       y = "Density") +
+  theme_minimal()
+
+```
+
+The boxplot shows that the distribution of loan_amount is highly right-skewed, with several extreme outliers on the higher end for both defaulted and non-defaulted loans. The median loan amount is slightly higher for borrowers who defaulted, suggesting that larger loans may be associated with greater repayment challenges.
+
+The density plot further supports this observation. Most loans are concentrated between 0 and 500,000, but the density curve for defaulted loans is slightly shifted to the right compared to non-defaulted ones. This indicates that borrowers with higher loan amounts are somewhat more likely to default, possibly due to the increased financial burden associated with larger loan sizes.
+
+### property_value
+
+```{r}
+ggplot(data = loan_default_2, aes(x = Status, y = property_value)) +
+  geom_boxplot(fill = c("palevioletred1", "darkseagreen1")) 
+
+ggplot(data = loan_default_2) +
+  geom_density(aes(x = property_value, fill = Status), alpha = 0.3) 
+```
+
+Zoom-in density for easier visualization: 
+```{r}
+ggplot(loan_default_2, aes(x = property_value, fill = Status)) +
+  geom_density(alpha = 0.4) +
+  scale_fill_manual(values = c("skyblue", "tomato")) +
+  coord_cartesian(xlim = c(0, 2e+06)) + 
+  labs(title = "Zoomed-in Density Plot (0–10,000 Range)",
+       x = "property_value",
+       y = "Density") +
+  theme_minimal()
+
+```
+
+
+Since the data are highly right-skewed, a zoomed-in density plot was used to focus on the main concentration of observations below 2,000,000. The boxplot reveals numerous high-value outliers, indicating that a small number of properties are worth significantly more than the majority.
+
+The density plot shows that most properties are valued between 0 and 800,000, with defaulted loans slightly more concentrated at higher property values. This suggests that borrowers with more expensive properties may face greater repayment risks, possibly due to larger associated loan amounts or higher financial exposure.
+
+
+### income 
+```{r}
+ggplot(data = loan_default_2, aes(x = Status, y = income)) +
+  geom_boxplot(fill = c("palevioletred1", "darkseagreen1")) 
+
+ggplot(data = loan_default_2) +
+  geom_density(aes(x = income, fill = Status), alpha = 0.3) 
+
+ggplot(loan_default_2, aes(x = income, fill = Status)) +
+  geom_density(alpha = 0.4) +
+  scale_fill_manual(values = c("skyblue", "tomato")) +
+  coord_cartesian(xlim = c(0, 30000)) + 
+  labs(title = "Zoomed-in Density Plot (0–10,000 Range)",
+       x = "income",
+       y = "Density") +
+  theme_minimal()
+
+```
+
+
+The boxplot indicates that income values are highly right-skewed, with several extreme outliers representing high-income borrowers. The median income is slightly lower among defaulted borrowers, suggesting that individuals with lower income levels may face greater repayment pressure.
+
+The density plot confirms that most borrowers have income below 30,000, and defaulted loans are slightly more concentrated in this lower-income range. This pattern implies that limited income capacity may increase the likelihood of default, making income an important financial predictor in assessing credit risk.
+
+### LTV 
+```{r}
+ggplot(data = loan_default_2, aes(x = Status, y = LTV)) +
+  geom_boxplot(fill = c("palevioletred1", "darkseagreen1")) 
+
+ggplot(data = loan_default_2) +
+  geom_density(aes(x = LTV, fill = Status), alpha = 0.3) 
+
+ggplot(loan_default_2, aes(x = LTV, fill = Status)) +
+  geom_density(alpha = 0.4) +
+  scale_fill_manual(values = c("skyblue", "tomato")) +
+  coord_cartesian(xlim = c(0, 250)) +   
+  labs(title = "Zoomed-in Density Plot (0–10,000 Range)",
+       x = "LTV",
+       y = "Density") +
+  theme_minimal()
+```
+```{r}
+t.test(LTV ~ Status, data = loan_default_2)
+```
+
+
+We created a density plot to examine the distribution of LTV (Loan-to-Value ratio) between defaulted and non-defaulted loans. The zoomed-in view highlights that most LTV values are concentrated between 50 and 100. Borrowers who defaulted generally have slightly higher LTV ratios, as indicated by the red density curve shifting marginally to the right. This suggests that loans with higher LTV—meaning smaller down payments and greater borrowing relative to property value—are associated with increased default risk.
+
+### dtir1
+```{r}
+ggplot(data = loan_default_2, aes(x = Status, y = dtir1)) +
+  geom_boxplot(fill = c("palevioletred1", "darkseagreen1")) 
+
+ggplot(data = loan_default_2) +
+  geom_density(aes(x = dtir1, fill = Status), alpha = 0.3) 
+```
+```{r}
+t.test(dtir1 ~ Status, data = loan_default_2)
+```
+
+We created both a boxplot and a density plot to examine how dtir1 (Debt-to-Income Ratio) differs between defaulted and non-defaulted loans. The boxplot indicates that the median dtir1 is slightly higher for defaulted borrowers, suggesting that individuals with greater debt obligations relative to income are more likely to default.
+
+The density plot further supports this observation that defaulted loans (in red) are more concentrated around higher dtir1 values, while non-defaulted loans peak slightly earlier. This pattern implies that as borrowers’ debt burdens increase, their ability to manage loan repayments weakens, leading to higher default risk.
+
+
+## Conclusion
+
+Based on the exploratory data analysis, several variables have been retained for further modeling. These variables are grouped into three main data types:
+
+-binary: business_or_commercial, `lump_sum_payment`, `approv_in_adv`, `co.applicant_credit_type`, `submission_of_application`, `Neg_ammortization`
+
+-nominal: `Gender`, `age`, `occupancy_type`, `Region`
+
+numerical: `loan_amount`, `property_value`, `income`, `LTV`, `dtir1`
+
+Based on their conceptual meanings, these variables can be further categorized into four determinant groups that describe different aspects of loan default behavior:
+
+-Borrower Characteristics:
+
+`Gender`, `age`, `occupancy_type`, `Region`
+
+-Financial Status and Creditworthiness: 
+
+`income`, `dtir1` (Debt-to-Income Ratio), `LTV` (Loan-to-Value Ratio), `co.applicant_credit_type`
+
+-Loan Characteristics: 
+
+`loan_amount`, `lump_sum_payment`, `submission_of_application`, `approv_in_adv`, `Neg_ammortization`
+
+-Loan Purpose and Property Information: 
+
+`business_or_commercial`, `property_value`
+
+These variables showed meaningful relationships with the target variable (`Status`) through both categorical and numerical analysis. They will be used in the next stage of analysis to build predictive models and evaluate the key factors influencing loan default risk.
+
+
+# Data preparation
+
+In this stage, we prepare the dataset for modeling. The `loan_default_2` dataset is randomly partitioned into two subsets: a training set (80%) and a test set (20%), using the partition() function from the `liver` package.
+
+To ensure reproducibility, the set.seed() function is applied before partitioning:
+
+```{r}
+set.seed(4)
+
+data_sets = partition( data = loan_default_2, ratio = c( 0.8, 0.2 ) )
+
+train_set = data_sets $ part1
+test_set  = data_sets $ part2
+
+actual_test  = test_set $ Status
+```
+
+
+To validate the partition, we test whether the proportion of the target variable Status (defaulted vs. non-defaulted loans) differs between the two subsets. We use a Two-Sample Z-Test for the difference in proportions, which is appropriate since we aim to compare the proportion of defaulted loans between the training and test datasets.
+
+The hypotheses are defined as follows:
+$$
+\bigg\{
+\begin{matrix}
+          H_0:  \pi_{loan  default,\ train}   =  \pi_{loan  default,\ test} \\
+          H_a:  \pi_{loan  default,\ train} \neq \pi_{loan  default,\ test}
+\end{matrix}
+$$
+
+To run the test, we use the `prop.test()` function in R:
+
+```{r}
+
+x1 = sum(train_set$Status == "Yes")
+x2 = sum(test_set$Status  == "Yes")
+
+
+n1 = nrow(train_set)
+n2 = nrow(test_set)
+
+
+prop.test(x = c(x1, x2), n = c(n1, n2))
+```
+Based on the output, the p-value (0.585) is greater than 0.05. Therefore, we fail to reject the null hypothesis, indicating that the partition is random and unbiased, and both subsets contain similar proportions of the target variable.
+
+Thus, the difference in the proportion of defaulted loans between the training and test sets is not statistically significant, confirming that the data partition is valid for modeling.
+
+
+We also validate the partition by testing whether the population means for the loan amount differs between the two datasets as follow:
+```{r}
+t.test(train_set$loan_amount, test_set$loan_amount)
+```
+Based on the output, the p-value (0.1702) is greater than 0.05, indicating that there is no statistically significant difference in the mean loan amount between the training and test datasets.
+This suggests that the partitioning process did not introduce any bias, and both subsets are comparable in terms of loan amount distribution.
+
+# Modeling
+
+Considering the results of the Exploratory Data Analysis (EDA), a total of 15 predictors were identified as relevant to the likelihood of loan default. These variables include binary, nominal, and numerical attributes that capture borrower characteristics, loan features, and financial conditions.
+The selected predictors are as follows:
+
+Binary: `business_or_commercial`, `lump_sum_payment`, `co.applicant_credit_type`, `submission_of_application`, `approv_in_adv`, `Neg_ammortization`
+
+Nominal: `Gender`, `occupancy_type`, `age`, `Region`
+
+Numerical: `loan_amount`, `property_value`, `income`, `LTV`, `dtir1`
+
+Given these variables and the established data partitioning, several classification algorithms, including Logistic Regression, k-Nearest Neighbors (kNN), and Naive Bayes, are applied to predict the probability of loan default.
+
+We apply the following formula to specify the relationship between the target variable (Status) and the selected predictors:
+```{r}
+formula=Status ~ business_or_commercial+lump_sum_payment+co.applicant_credit_type+submission_of_application+approv_in_adv+Neg_ammortization+Gender+occupancy_type+age+Region+loan_amount+property_value+income+
+LTV+dtir1
+```
+
+
+## Applying Logistic Regression algorithm
+
+```{r}
+logreg = glm(formula, data = train_set, family = binomial)
+
+summary(logreg)
+```
+
+According to the model summary, several predictors, including age, region, and property_value, are found to be statistically insignificant. These variables are therefore excluded from the final model to enhance interpretability and maintain parsimony.
+
+```{r}
+formula_logreg=Status ~ business_or_commercial+lump_sum_payment+co.applicant_credit_type+submission_of_application+approv_in_adv+Neg_ammortization+Gender+occupancy_type+loan_amount+income+
+LTV+dtir1
+```
+
+
+```{r}
+logreg_1 = glm(formula_logreg, data = train_set, family = binomial)
+
+summary(logreg_1)
+```
+
+We report Confusion Matrix as follows:
+```{r}
+test_features <- test_set %>% dplyr::select(-Status)
+test_labels <- test_set$Status
+
+prob_logreg = predict(logreg_1, test_set, type = "response")
+(conf_logreg = conf.mat(prob_logreg, test_labels, cutoff = 0.5, reference = "Yes"))
+```
+
+```{r}
+conf.mat.plot(prob_logreg, test_labels, cutoff=0.5,reference="Yes")
+```
+
+## Applying naive Bayes classifier algorithm
+
+```{r}
+naive_bayes = naive_bayes(formula, data = train_set, usekernel = TRUE, 
+                          adjust = 1.6)
+naive_bayes
+
+summary(naive_bayes)
+
+```
+
+We report Confusion Matrix as follows:
+```{r}
+
+test_features <- test_set %>% dplyr::select(-Status)
+test_labels <- test_set$Status
+
+
+prob_naive_bayes <- predict(naive_bayes, test_features, type = "prob")
+
+conf_naive_bayes <- conf.mat(prob_naive_bayes[, "Yes"], 
+                             test_labels, cutoff = 0.5, reference = "Yes")
+
+conf_naive_bayes
+
+conf.mat.plot(prob_naive_bayes[, "Yes"], test_labels, cutoff = 0.5, reference = "Yes")
+
+```
+
+## Applying kNN algorithm
+
+
+We first find out the optimal value of k based on Accuracy, for the different values of k from 1 to 20, we run the kNN for the test set and compute the Accuracy for these models, by running kNN.plot() command
+
+```{r}
+set.seed(7)
+sample_index <- sample(1:nrow(train_set), 0.2 * nrow(train_set))
+train_sample <- train_set[sample_index, ]
+test_sample <- test_set[sample(1:nrow(test_set), 0.2 * nrow(test_set)), ]
+
+kNN.plot(formula, train = train_sample, test = test_sample, k.max = 20, set.seed = 7)
+```
+
+The accuracy stabilizes around k = 14, where the model achieves its best predictive performance. Thus, k = 14 is selected as the optimal value for the kNN algorithm, ensuring consistent and reliable classification performance without overfitting.
+
+Then, we use`knn()` function:
+
+```{r}
+predict_knn = kNN(formula, train = train_set, test = test_set, k = 14)
+```
+
+The Confusion Matrix by using the table() function:
+
+```{r}
+(conf_knn = conf.mat(predict_knn, actual_test))
+```
+
+```{r}
+conf.mat.plot(predict_knn, actual_test)
+```
+
+
+# Model evaluation
+
+## confusion matrix
+
+```{r}
+conf.mat.plot(prob_logreg, test_labels, cutoff=0.5,reference="Yes")
+conf.mat.plot(prob_naive_bayes[, "Yes"], test_labels, cutoff = 0.5, reference = "Yes")
+conf.mat.plot(predict_knn, actual_test, cutoff = 0.5, reference = "Yes")
+```
+
+Based on the confusion matrices, the total number of incorrect predictions for each model is as follows:
+
+Logistic Regression: 886 + 5622 = 6508 misclassifications
+
+Naive Bayes: 494 + 6257 = 6751 misclassifications
+
+kNN: 722 + 5493 = 6215 misclassifications
+
+Among the three models, the kNN algorithm shows the best performance, achieving the lowest number of incorrect predictions. Logistic Regression has the highest error count, indicating weaker predictive accuracy compared to the other two classifiers.
+
+## ROC and AUC
+
+We further compare the models by visualizing their ROC curves and computing the AUC (Area Under the Curve) scores to evaluate their classification performance more comprehensively.
+
+```{r}
+
+test_labels <- test_set$Status
+
+# ---- Model Predictions ----
+prob_naive_bayes <- predict(naive_bayes, test_set, type = "prob")
+prob_knn         <- kNN(formula, train = train_set, test = test_set, 
+                        scaler = "minmax", k = 14, type = "prob")
+prob_logreg      <- predict(logreg_1, test_set, type = "response")
+
+# ---- ROC Curves ----
+roc_naive_bayes <- roc(test_labels, prob_naive_bayes[, "Yes"])
+roc_knn         <- roc(test_labels, prob_knn[, "Yes"])
+roc_logreg      <- roc(test_labels, prob_logreg)
+
+# ---- Plot ROC curves ----
+ggroc(list(roc_naive_bayes, roc_knn, roc_logreg), size = 0.8) +
+  theme_minimal() +
+  ggtitle("ROC Curves Comparison (Naive Bayes, kNN, Logistic Regression)") +
+  scale_color_manual(
+    values = c("red", "blue", "darkgreen"),
+    labels = c(
+      paste("Naive Bayes  (AUC =", round(auc(roc_naive_bayes), 3), ")"),
+      paste("kNN (AUC =", round(auc(roc_knn), 3), ")"),
+      paste("Logistic Regression (AUC =", round(auc(roc_logreg), 3), ")")
+    )
+  ) +
+  theme(legend.position = c(0.7, 0.3), text = element_text(size = 15)) +
+  geom_segment(aes(x = 1, xend = 0, y = 0, yend = 1),
+               color = "grey", linetype = "dashed")
+
+```
+
+The ROC curve illustrates the trade-off between sensitivity (true positive rate) and specificity (true negative rate) for the three classification models.
+Among them, Logistic Regression achieves the highest AUC value (0.735), followed by kNN (AUC = 0.732) and Naive Bayes (AUC = 0.727).
+A higher AUC value indicates a better ability to distinguish between defaulted and non-defaulted loans.
+
+Overall, all three models demonstrate comparable performance, with Logistic Regression showing a slightly stronger discriminative power, suggesting it is the most reliable model for predicting loan default in this dataset.
+
+# Deployment
+I. Project Outcomes Summary
+In this data analysis project, we developed and compared three predictive models, validating their performance. Among them, the logistic regression model demonstrated the best overall performance (AUC=0.737), proving most reliable in distinguishing high-risk from low-risk borrowers. The k-nearest neighbors model (AUC=0.730) served as an effective alternative, 
+Key risk factor identification revealed core characteristics driving loan defaults, primarily encompassing borrower solvency, loan structure and stress, collateral and leverage, and loan purpose and type.
+
+Borrower repayment capacity is most strongly predicted by debt-to-income ratio (dtir1) and income. Loan structure and stress were reflected in loan amount (loan_amount) and lump-sum payment (lump_sum_payment) significantly impacting default probability. Property value and loan-to-value ratio (LTV) serve as indicators of collateral and leverage within this project. Significant risk variations exist across loan purposes and types, depending on whether the loan is business-related (business_or_commercial) and whether approval was granted in advance (approv_in_adv).
+
+II. Actionable Suggestions
+
+Based on the model evaluation results, this project proposes a strategy aimed at transforming the theoretical model into a risk management tool capable of generating commercial value.
+Firstly, integrate the logistic regression model into the core decision-making process of the loan approval system. The logistic regression model not only delivers predictive accuracy but also offers model interpretability. This feature clearly demonstrates how factors aligned with the loan dataset—such as income and debt-to-income ratio—influence the final decision, effectively helping financial institutions mitigate risks and ensure regulatory compliance.The kNN algorithm can serve as supplementary validation, providing loan officers with multi-dimensional reference criteria. Secondary verification also serves to effectively reduce the risk of misjudgment.
+
+Secondly,  implementing a phased deployment strategy which could separate into 3 phases. The first phase could be pilot and auxiliary decision support. In the beginning stage, deploy the model as a decision support system rather than an automated decision tool. Prior to final approval, provide loan officers with a model-recommended risk score. During this phase, gather feedback from loan officers, validate consistency between model predictions and manual results, and build trust in the model.
+
+In phase 2, full integration and process optimization. During the short run, deeply integrate the model into the early stages of loan application processing. Establish a three-tier risk classification based on model outputs such as : low risk that automated high speed approval to accelerate processing and enhance customer experience.  Medium risk that standard processing flow, reviewed by credit officers through conventional checks. and high risk that could trigger enhanced review procedures, requiring additional supporting documentation or increased collateral conditions.This approach could boost operational efficiency while focusing human resources on applications demanding the most professional judgment.
+Phase 3, as well as closed-loop optimization and value expansion. which focuses in the long run, establishing a model performance monitoring dashboard to continuously track key metrics like accuracy and AUC. Develop model retraining schedules to update models with the latest loan data, ensuring adaptability to evolving market conditions. Also, explore applying the model to risk-tiered management of existing loan portfolios to proactively identify potential defaulters for timely intervention.
+Thirdly, implement risk controls targeting anticipated business value to enhance efficiency and optimize profit margins. For instance, by identifying high-risk customers, institutions can forecast overall loan default rates and bad debt losses to minimize potential losses. Simultaneously, most low-risk applications can be processed through models, shortening approval times and reducing operational costs. Furthermore, this model can adjust interest rates on high-risk loans—such as increasing rates based on risk—to cover potential losses, thereby boosting overall asset returns through a risk-based pricing mechanism.
+
+Furthermore, compliance considerations such as fairness, transparency and human oversight are also important factors.  Fairness could ensure no discriminatory biases or stereotypes exist based on protected characteristics such as gender, region, or age during the application. Transparency, as Daniels and Ramírez argues, “the information opacity of the borrower influences the level of monitoring the lender must exercise”(Daniels and Ramírez 2007, 14–15). Develop “explainability” reports for the model, enabling clear and compliant justification when rejecting loan applications. Moreover, human oversight could shape models to remain auxiliary tools. Maintain mechanisms for manual review and overriding model decisions, special consideration for unique client cases and particularly when rejecting high-risk applicants with special circumstances.
+
+In summary, this loan default prediction model, validated through multiple tests, enables financial institutions to effectively implement data-driven decision-making mechanisms. By adopting a phased implementation strategy, this solution will enhance operational efficiency and potentially reduce labor costs for financial institutions in the future. It also strengthens risk management capabilities while mitigating data-driven risks. For loan applicants, it shortens application processing times and improves efficiency, fostering a virtuous cycle for local businesses in the long term.
+
+# Reference
+
+American Express. “What Are the Five Cs of Credit?” Credit Intel, last updated February 16, 2024. Accessed October 2025. https://www.americanexpress.com/en-us/credit-cards/credit-intel/5-cs-of-credit/.
+
+Cover, Thomas M., and Peter E. Hart. 1967. "Nearest Neighbor Pattern Classification." IEEE Transactions on Information Theory 13 (1): 21–27.
+
+Daniels, Kenneth N., and Gabriel G. Ramírez. Information, Credit Risk, Lending Specialization, and Loan Pricing: Evidence from the DIP Financing Market. SSRN Electronic Journal, 2007. https://doi.org/10.2139/ssrn.1133522.
+
+Fawcett, Tom. “An Introduction to ROC Analysis.” Pattern Recognition Letters 27, no. 8 (2006): 861–74. doi:10.1016/j.patrec.2005.10.010.
+
+Lessmann, Stefan, Bart Baesens, Hsin-Vonn Seow, and Lyn C Thomas. “Benchmarking State-of-the-Art Classification Algorithms for Credit Scoring: An Update of Research.” European Journal of Operational Research 247, no. 1 (2015): 124–36. doi:10.1016/j.ejor.2015.05.030.
